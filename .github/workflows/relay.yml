@@ -1,0 +1,23 @@
+name: relay
+on:
+  workflow_dispatch:
+    inputs:
+      pages: { description: 'Pages to read', default: '2' }
+      live: { description: 'Only pages being played now', default: 'false' }
+concurrency:
+  group: relay   # one at a time: keeps the wiki at one page per 30 s
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node relay.mjs
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+          PAGES: ${{ github.event.inputs.pages || '2' }}
+          LIVE: ${{ github.event.inputs.live || 'false' }}
