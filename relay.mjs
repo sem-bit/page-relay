@@ -18,11 +18,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let ok = 0, failed = 0
 
 const { pages = [], logos = [], nologo = [] } = await hub(LIVE ? { action: 'next', count: COUNT, liveOnly: true, liveAge: 1 } : { action: 'next', count: COUNT })
+let limited = false
 for (const [i, p] of pages.entries()) {
   if (i > 0) await sleep(31000)
   let payload
   try {
     const r = await fetch(`https://liquipedia.net/${p.wiki}/api.php?action=parse&format=json&formatversion=2&prop=text&page=${encodeURIComponent(p.page)}`, { headers: { 'User-Agent': UA, 'Accept-Encoding': 'gzip' } })
+    // "too many requests": stop here and ask the endpoint to pause for a while (not recorded as a page error)
+    if (r.status === 429) { limited = true; try { await hub({ action: 'backoff', minutes: 10 }) } catch {} ; break }
     if (!r.ok) throw new Error('HTTP ' + r.status)
     const j = await r.json()
     if (j.error) throw new Error(j.error.info)
@@ -31,7 +34,7 @@ for (const [i, p] of pages.entries()) {
   try { await hub(payload); ok++ } catch { failed++ }
 }
 
-if (!LIVE) {
+if (!LIVE && !limited) {
   const infoboxLogo = (html) => {
     const m = html.match(/class="infobox-image[^"]*darkmode[^"]*"[\s\S]{0,800}?<img[^>]+src="([^"]+)"/) || html.match(/class="infobox-image[^"]*"[\s\S]{0,800}?<img[^>]+src="([^"]+)"/)
     return m ? (m[1].startsWith('http') ? m[1] : 'https://liquipedia.net' + m[1]) : null
@@ -69,4 +72,4 @@ if (!LIVE) {
     } catch { failed++ }
   }
 }
-console.log(`done: ${ok} ok, ${failed} failed`)
+console.log(limited ? 'paused (rate limited)' : `done: ${ok} ok, ${failed} failed`)
