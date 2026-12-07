@@ -17,7 +17,17 @@ const hub = async (body) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let ok = 0, failed = 0
 
-const { pages = [], logos = [], nologo = [] } = await hub(LIVE ? { action: 'next', count: COUNT, liveOnly: true, liveAge: 1 } : { action: 'next', count: COUNT })
+// the endpoint can be briefly busy (a 5xx): try once more, and if it's still busy skip this run quietly —
+// the next scheduled run picks the pages up, so a busy minute isn't a failed run
+const ask = LIVE ? { action: 'next', count: COUNT, liveOnly: true, liveAge: 1 } : { action: 'next', count: COUNT }
+let first
+try { first = await hub(ask) }
+catch (e) {
+  if (!/endpoint 5\d\d|fetch failed/.test(String(e?.message))) throw e
+  await sleep(20000)
+  try { first = await hub(ask) } catch (e2) { console.log('endpoint busy, skipped'); process.exit(0) }
+}
+const { pages = [], logos = [], nologo = [] } = first
 let limited = false
 for (const [i, p] of pages.entries()) {
   if (i > 0) await sleep(31000)
